@@ -1,3 +1,5 @@
+version: '3.8'
+
 services:
   app:
     build:
@@ -23,8 +25,6 @@ services:
     image: nginx:alpine
     container_name: task_fiend_nginx
     restart: unless-stopped
-    ports:
-      - "${APP_PORT:-8118}:443"
     volumes:
       - ./:/var/www/html
       - ./docker/logs/nginx:/var/log/nginx
@@ -37,9 +37,13 @@ services:
       - APP_DOMAIN=${APP_DOMAIN}
     networks:
       - task_fiend
+      - proxy
     depends_on:
       - app
 
 networks:
   task_fiend:
     driver: bridge
+  proxy:
+    external: true
+
