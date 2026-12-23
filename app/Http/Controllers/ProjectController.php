@@ -317,13 +317,80 @@ class ProjectController extends Controller
                 ->value('date');
         }
 
+        $canViewDetails = $project->detailsViewableBy(Auth::id());
+        $linkedTasks = $canViewDetails ? $this->linkedTasks($project) : collect();
+        $taskOnlyPeople = $canViewDetails ? $this->taskOnlyPeople($project) : collect();
+        $backgroundUrl = $this->backgroundUrl($project);
+
         return view('projects.show', compact(
+            'canViewDetails', 'linkedTasks', 'taskOnlyPeople', 'backgroundUrl',
             'project', 'tasks', 'breakdown',
             'completedTasks', 'completedTasksHasMore', 'completedTasksTotal',
             'archivedTasks', 'archivedTasksHasMore', 'archivedTasksTotal',
             'users', 'projects', 'tags', 'locations', 'sort', 'activeReminder',
             'statusChangedAt'
         ));
+    }
+
+    /**
+     * Tasks the user can see whose description or comments point at this
+     * project, by app URL or [project:N].
+     */
+    private function linkedTasks(Project $project): \Illuminate\Support\Collection
+    {
+        $needles = ["%/projects/{$project->id}%", "%[project:{$project->id}]%"];
+        $mentions = function ($q, string $column) use ($needles) {
+            $q->where(fn ($q) => $q->where($column, 'like', $needles[0])->orWhere($column, 'like', $needles[1]));
+        };
+
+        // LIKE only narrows the field: it also matches /projects/12 for project 1
+        // and other sites' URLs, so each candidate is checked properly below.
+        $hosts = collect([request()->getHttpHost(), parse_url((string) config('app.url'), PHP_URL_HOST)])
+            ->filter()
+            ->map(fn ($host) => preg_quote($host, '~'))
+            ->implode('|');
+        $pattern = '~(?:(?:https?://(?:' . $hosts . ')(?::\d+)?(?:/[^\s)\]"\'<>?#]*)?|\]\()/projects/' . $project->id . '(?!\d)'
+            . '|\[project:' . $project->id . '\])~i';
+
+        return Task::visibleTo(Auth::id())
+            ->when(!$project->isTemplate(), fn ($q) => $q->outsideTemplates())
+            ->where(function ($q) use ($mentions) {
+                $q->where(fn ($q) => $mentions($q, 'description'))
+                  ->orWhereHas('comments', fn ($c) => $mentions($c, 'comment'));
+            })
+            ->with('comments')
+            ->get()
+            ->filter(fn (Task $task) => preg_match($pattern, (string) $task->description)
+                || $task->comments->contains(fn ($c) => preg_match($pattern, (string) $c->comment)))
+            ->sortBy([
+                fn ($a, $b) => ($a->status !== 'incomplete') <=> ($b->status !== 'incomplete'),
+                fn ($a, $b) => strnatcasecmp($a->name, $b->name),
+            ])
+            ->values();
+    }
+
+    /**
+     * People assigned to tasks in this project who aren't the owner or a
+     * project-level assignee, each with an open_tasks_count.
+     */
+    private function taskOnlyPeople(Project $project): \Illuminate\Support\Collection
+    {
+        $memberIds = $project->assignees->pluck('id')->push($project->user_id);
+
+        return $project->tasks()
+            ->with('assignees')
+            ->get()
+            ->flatMap(fn (Task $task) => $task->assignees->map(fn ($user) => [$user, $task->status]))
+            ->reject(fn ($pair) => $memberIds->contains($pair[0]->id))
+            ->groupBy(fn ($pair) => $pair[0]->id)
+            ->map(function ($pairs) {
+                $user = $pairs->first()[0];
+                $user->open_tasks_count = $pairs->where(1, 'incomplete')->count();
+
+                return $user;
+            })
+            ->sort(fn ($a, $b) => strnatcasecmp($a->name, $b->name))
+            ->values();
     }
 
     public function completedTasks(Request $request, Project $project)
@@ -435,11 +502,16 @@ class ProjectController extends Controller
 
     public function updateField(Request $request, Project $project)
     {
-        if ($project->user_id !== Auth::id()) {
+        $field = $request->input('field');
+
+        // Members may rewrite the description; everything else is the owner's.
+        $mayEdit = $project->user_id === Auth::id()
+            || ($field === 'description' && !$project->isTemplate() && $project->isMember(Auth::id()));
+
+        if (!$mayEdit) {
             return response()->json(['success' => false, 'message' => 'Only the project creator can edit it.'], 403);
         }
 
-        $field = $request->input('field');
         $allowedFields = ['name', 'description', 'status', 'end_date', 'auto_close_action', 'assignee_ids'];
 
         if (!in_array($field, $allowedFields)) {
@@ -490,10 +562,31 @@ class ProjectController extends Controller
                     return response()->json(['success' => false, 'message' => 'Invalid auto close action.'], 422);
                 }
 
+                // Several people can edit the description, so refuse to save over
+                // a version the editor never saw. "original" is what they started from.
+                if ($field === 'description' && $request->has('original')) {
+                    $current = $this->normalizeText($project->description);
+                    if ($current !== $this->normalizeText($request->input('original'))
+                        && $current !== $this->normalizeText($value)) {
+                        return response()->json([
+                            'success'  => false,
+                            'conflict' => true,
+                            'current'  => $current,
+                            'message'  => 'Someone else changed the description while you were editing it. Their version is shown below yours. Copy over anything you want to keep, then save again.',
+                        ], 409);
+                    }
+                }
+
                 $old = $project->$field;
                 $project->$field = $value;
                 $project->save();
-                $this->logChange($project, "changed {$field} from {$old} to {$value}", $field, $old, $value);
+
+                // The change log is open to people who can't read the description,
+                // so it records that it changed without quoting it.
+                $summary = $field === 'description'
+                    ? 'updated the description'
+                    : "changed {$field} from {$old} to {$value}";
+                $this->logChange($project, $summary, $field, $old, $value);
             }
 
             return response()->json(['success' => true]);
@@ -505,6 +598,12 @@ class ProjectController extends Controller
             ]);
             return response()->json(['success' => false, 'message' => 'An error occurred: ' . $e->getMessage()], 500);
         }
+    }
+
+    /** Comparable form of a stored or submitted description. */
+    private function normalizeText(?string $text): string
+    {
+        return trim(str_replace("\r\n", "\n", (string) $text));
     }
 
     public function reorderTasks(Request $request, Project $project)
@@ -603,6 +702,10 @@ class ProjectController extends Controller
 
         $this->logChange($project, 'updated background image');
 
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'url' => $this->backgroundUrl($project)]);
+        }
+
         return back()->with('success', 'Background image updated.');
     }
 
@@ -639,7 +742,15 @@ class ProjectController extends Controller
         $project->save();
     }
 
-    public function removeBackground(Project $project)
+    /** Versioned, so a replaced image isn't served from the browser cache. */
+    private function backgroundUrl(Project $project): ?string
+    {
+        return $project->background_image
+            ? route('projects.background', ['project' => $project, 'v' => md5($project->background_image)])
+            : null;
+    }
+
+    public function removeBackground(Request $request, Project $project)
     {
         if ($project->user_id !== Auth::id()) {
             abort(403);
@@ -650,6 +761,10 @@ class ProjectController extends Controller
             $project->background_image = null;
             $project->save();
             $this->logChange($project, 'removed background image');
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'url' => null]);
         }
 
         return back()->with('success', 'Background image removed.');

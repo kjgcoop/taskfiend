@@ -1,5 +1,17 @@
 # Changes Since the Last Release
 
+## Project Details Panel
+
+"Details" in a project's three-dot menu now opens a wide side panel instead of a small popup. Press Escape to get back to the task list; if you have unsaved changes, it asks first.
+
+- The description is rendered as Markdown, with a much larger editor.
+- Project members (not only the owner) can now open the panel and edit the description. Name, status, end date, people and background image are still the owner's to change. Someone who only has a task in the project can't see the panel.
+- **Linked Tasks** lists tasks whose description or comments link to the project.
+- **Also Assigned to Tasks** lists people who have tasks in the project without being assigned to it.
+- If someone else saves the description while you're editing it, you're warned instead of overwriting their version.
+
+So that people with only a single task in a project can't read its description another way, duplicating the project as such a user no longer copies the description, the API and data export leave it out for them, and the change log records that it changed without quoting it.
+
 ## Light Mode
 
 The profile menu now has a **Switch to Light Mode** / **Switch to Dark Mode** option between "Profile" and "Log Out". Light mode gives pages a white background and black text; tag, status and other meaningful colors are unchanged. The choice is remembered in your browser only (not your account), and dark mode remains the default.

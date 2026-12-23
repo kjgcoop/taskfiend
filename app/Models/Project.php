@@ -63,6 +63,37 @@ class Project extends Model
         return $this->isTemplate() && ($this->user_id === $userId || $this->is_public);
     }
 
+    /** Owner or project-level assignee. Being assigned one task here isn't membership. */
+    public function isMember(int $userId): bool
+    {
+        return $this->user_id === $userId
+            || $this->assignees()->where('users.id', $userId)->exists();
+    }
+
+    /**
+     * Who may read the project's details panel (description, attachments,
+     * linked tasks, people): members, or for a template whoever can view it.
+     * Users who only have a task in the project may not.
+     */
+    public function detailsViewableBy(int $userId): bool
+    {
+        return $this->isTemplate() ? $this->templateViewableBy($userId) : $this->isMember($userId);
+    }
+
+    /**
+     * Who may change the description and attachments: any member (a template's
+     * creator only), and nobody once the project is done or archived.
+     * Everything else about a project is its owner's to change.
+     */
+    public function contentEditableBy(int $userId): bool
+    {
+        if (in_array($this->status, ['done', 'archived'])) {
+            return false;
+        }
+
+        return $this->isTemplate() ? $this->user_id === $userId : $this->isMember($userId);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
@@ -149,9 +180,13 @@ class Project extends Model
         $actorId = $actingUserId ?? auth()->id();
         $fromTemplate = $this->isTemplate();
 
+        // Someone who only has a task here may duplicate the project, but not
+        // read its description, so the copy doesn't carry it over.
+        $copyDetails = $fromTemplate || $this->isMember($actorId);
+
         $new = self::create([
             'name'         => $name ?? (config('app.duplicate_name_prefix', true) ? 'Copy of ' . $this->name : $this->name),
-            'description'  => $this->description,
+            'description'  => $copyDetails ? $this->description : null,
             'end_date'     => $this->end_date,
             'user_id'      => $actorId,
             'status'       => 'incomplete',

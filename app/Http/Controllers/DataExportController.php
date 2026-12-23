@@ -57,7 +57,7 @@ class DataExportController extends Controller
             $data['projects'][] = [
                 'id' => $project->id,
                 'name' => $project->name,
-                'description' => $project->description,
+                'description' => $project->detailsViewableBy($user->id) ? $project->description : null,
                 'background_image' => $project->background_image,
                 'user_id' => $project->user_id,
                 'status' => $project->status,

@@ -133,7 +133,7 @@ class TaskApiController extends Controller
 
         return response()->json([
             'success' => true,
-            'task' => $task->load(['creator', 'project', 'tags', 'assignees']),
+            'task' => $this->hidePrivateProjectDetails(collect([$task->load(['creator', 'project', 'tags', 'assignees'])]), $request->user())->first(),
         ], 201);
     }
 
@@ -151,7 +151,7 @@ class TaskApiController extends Controller
         $user = $request->user();
 
         $baseQuery = function ($status) use ($user, $carbonDate) {
-            return Task::onDayOf($user)
+            return $this->hidePrivateProjectDetails(Task::onDayOf($user)
                 ->outsideTemplates()
                 ->where('status', $status)
                 ->whereDate('updated_at', $carbonDate)
@@ -159,7 +159,7 @@ class TaskApiController extends Controller
                     $q->orderBy('created_at', 'desc');
                 }])
                 ->orderBy('date')
-                ->get();
+                ->get(), $user);
         };
 
         return response()->json([
@@ -192,6 +192,8 @@ class TaskApiController extends Controller
             ->orderBy('date')
             ->get();
 
+        $this->hidePrivateProjectDetails($tasks, $user);
+
         $projectReminders = ProjectReminder::select('project_reminders.*')
             ->join('projects as p', 'p.id', '=', 'project_reminders.project_id')
             ->where('p.user_id', $user->id)
@@ -208,5 +210,22 @@ class TaskApiController extends Controller
             'tasks' => $tasks,
             'project_reminders' => $projectReminders,
         ]);
+    }
+
+    /**
+     * A task carries its project along, and someone who only has a task in a
+     * project doesn't get to read the project's description.
+     */
+    private function hidePrivateProjectDetails(\Illuminate\Support\Collection $tasks, \App\Models\User $user): \Illuminate\Support\Collection
+    {
+        $visible = [];
+        foreach ($tasks as $task) {
+            $project = $task->project;
+            if ($project && !($visible[$project->id] ??= $project->detailsViewableBy($user->id))) {
+                $project->makeHidden('description');
+            }
+        }
+
+        return $tasks;
     }
 }
