@@ -32,11 +32,11 @@ The `testing` connection is defined in `config/database.php` and always points t
 
 **Status values** — `incomplete`, `done`, `archived`. These are the only valid values; enforced at the migration level.
 
-**Authorization** — Tasks and projects are private by default. Visibility is limited to the creator and explicitly assigned users. Look for the `->where('creator_id')` / `->orWhereHas('assignments')` pattern in `TaskController` and `ProjectController`.
+**Authorization** — Tasks and projects are private by default. Visibility is limited to the creator and explicitly assigned users. Look for the `->where('creator_id')` / `->orWhereHas('assignments')` pattern in `TaskController` and `ProjectController`. A project's description and attachments have a narrower rule than the project page itself: check `Project::detailsViewableBy()` before showing them and `Project::contentEditableBy()` before changing them.
 
 **Change logging** — All creates and updates write a record to `change_logs`. The Activity view (`/changelogs`) surfaces this per-task, per-project, per-tag, or per-user.
 
-**File storage** — Attachments use the `private` disk. Downloads are proxied through `TaskAttachmentController::download()` to enforce authorization.
+**File storage** — Attachments use the `private` disk. Downloads are proxied through a controller (`TaskAttachmentController`, `ProjectAttachmentController` and so on) to enforce authorization.
 
 **Auth split** — Session-based auth for web routes, hashed-token auth for API routes. The `auth.api` middleware (`app/Http/Middleware/AuthenticateApiKey.php`) validates bearer tokens against bcrypt hashes in `api_keys` and checks the user's enabled status.
 

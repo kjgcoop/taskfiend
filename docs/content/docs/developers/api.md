@@ -66,6 +66,12 @@ All fields except `name` are optional. The key owner is always assigned: if `ass
 
 ---
 
+## Projects in Task Responses
+
+Where a task response includes its `project`, the project's `description` is left out unless the key owner is that project's owner or a project-level assignee. Being assigned one task in a project isn't enough.
+
+---
+
 ## GET /api/tasks/on/{date} — Tasks due on a date
 
 Returns all non-archived tasks dated `YYYY-MM-DD` that belong on the key owner's day: tasks created by or assigned to them, plus dated tasks from projects they belong to if they've turned on "Also show dated tasks from projects I'm assigned to" under Day Preferences on their profile. Also returns any not-dismissed project reminders due on or before that date for projects the key owner owns.

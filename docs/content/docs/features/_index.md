@@ -59,10 +59,12 @@ Link to other tasks, projects, tags, or locations from any description or commen
 
 ### Templates Page
 - **Templates are projects** - a template is a project of a special kind, so you build and edit one the way you would any project: choose **Add Template** to start an empty one, or **Save as Template** on an existing project, then click the template's title in the list to open it and add, edit and reorder its tasks. Tasks in a template can only be moved between your own templates.
-- **Public or private** - a saved template's visibility can be toggled after creation.
+- **What Save as Template keeps** - incomplete tasks and their subtasks, tags, and the files attached to the project and its tasks, without dates or assignees. Leave the description blank to reuse the project's. Only the project's owner can save it.
+- **Public or private** - a saved template's visibility can be toggled after creation. Everyone on your instance can read a public template's description and attachments, so check them first.
 - **Zips still work for sharing** - **Download Template** and **Import Template from Zip** move a template between instances. Every template zip includes a `README.md` describing what it is and how to import it, for when you find a random zip on your hard drive in six months.
 - **Templates stay out of your work** - a template's tasks are blueprints, so they don't appear in search, the Undated, All Tasks or Calendar views, the Done and Archived sections of a day (or its exports), tag pages and counts, or location suggestions. A template can't be made your default project or hearted. You can still tag a template's tasks.
 - **Upgrading from zip-based templates** - templates used to be stored as zip files. After upgrading, run `php artisan templates:convert-to-projects` once to move existing ones into the new form. Scheduled projects keep working.
+- **Recovering missing templates** - on Release 16, **Save as Template** still saved in the old zip format, so those templates never appeared on the Templates page. Nothing was lost: after upgrading to a release with the fix, run the same `php artisan templates:convert-to-projects` command. It skips anything already converted.
 
 ### Scheduled Projects
 - **Live template contents** - a project scheduled from a template matches the template's contents on the day it's actually created, not the day it was scheduled. Edits you make to the template in the meantime are picked up.

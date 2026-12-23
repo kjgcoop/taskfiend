@@ -34,6 +34,7 @@ A full security audit was completed covering IDOR/authorization, file upload saf
 - All API routes require a bearer token matched against hashed keys in `api_keys` (`auth.api` middleware)
 - Tasks are private to their creator, their assignees and the members of their project (the project's owner and its project-level assignees); no other user can view, edit, or comment. Being assigned to one task shows that task only, not the rest of its project
 - Projects are private to their creator and members (direct assignees or users with an assigned task)
+- A project's description and attachments are narrower: only its owner and project-level assignees can read or change them. Public templates are the exception, readable by all authenticated users
 - Exporting a project (Markdown or template) requires being its owner or a project-level assignee; being assigned to a single task is not enough
 - Tags are global — all authenticated users can create and manage tags
 
