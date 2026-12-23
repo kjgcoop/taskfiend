@@ -18,7 +18,7 @@ Projects can now have files of their own, added from the project details panel. 
 - **Also Assigned to Tasks** lists people who have tasks in the project without being assigned to it.
 - If someone else saves the description while you're editing it, you're warned instead of overwriting their version.
 
-So that people with only a single task in a project can't read its description another way, duplicating the project as such a user no longer copies the description, the API and data export leave it out for them, and the change log records that it changed without quoting it.
+So that people with only a single task in a project can't read its description another way, such a user can no longer duplicate the project (which also copied tasks they couldn't see), the API and data export leave it out for them, and the change log records that it changed without quoting it.
 
 ## Light Mode
 

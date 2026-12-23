@@ -123,7 +123,6 @@ class ProjectAttachmentsTest extends TestCase
 
         $this->assertNotSame($original->file_path, $copy->file_path);
         $this->assertSame('the plan', Storage::disk('private')->get($copy->file_path));
-        $this->assertSame(0, $this->project->duplicate(actingUserId: $this->taskOnly->id)->attachments()->count());
     }
 
     public function test_project_from_template_gets_the_files(): void

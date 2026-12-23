@@ -194,13 +194,9 @@ class Project extends Model
         $actorId = $actingUserId ?? auth()->id();
         $fromTemplate = $this->isTemplate();
 
-        // Someone who only has a task here may duplicate the project, but not
-        // read its description or attachments, so the copy doesn't carry them.
-        $copyDetails = $fromTemplate || $this->isMember($actorId);
-
         $new = self::create([
             'name'         => $name ?? (config('app.duplicate_name_prefix', true) ? 'Copy of ' . $this->name : $this->name),
-            'description'  => $copyDetails ? $this->description : null,
+            'description'  => $this->description,
             'end_date'     => $this->end_date,
             'user_id'      => $actorId,
             'status'       => 'incomplete',
@@ -215,7 +211,7 @@ class Project extends Model
         );
 
         // Each copy gets its own file, so removing one never breaks another.
-        foreach ($copyDetails ? $this->attachments : [] as $attachment) {
+        foreach ($this->attachments as $attachment) {
             $extension = pathinfo($attachment->file_path, PATHINFO_EXTENSION);
             $newPath = 'project_attachments/' . Str::random(40) . ($extension ? '.' . $extension : '');
             if (!Storage::disk('private')->copy($attachment->file_path, $newPath)) {

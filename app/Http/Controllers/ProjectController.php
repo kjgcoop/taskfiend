@@ -659,7 +659,10 @@ class ProjectController extends Controller
 
     public function duplicate(Project $project)
     {
-        $this->authorizeProjectAccess($project);
+        // A copy takes every task, the description and the files, so it needs
+        // more than the access that one assigned task gives. For a template,
+        // whoever can view it may still create a project from it.
+        abort_unless($project->detailsViewableBy(Auth::id()), 403, 'Only project members can duplicate it.');
 
         $newProject = $project->duplicate();
 

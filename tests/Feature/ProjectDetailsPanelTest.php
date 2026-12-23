@@ -161,10 +161,20 @@ class ProjectDetailsPanelTest extends TestCase
         $this->assertSame(1, $people->first()->open_tasks_count);
     }
 
-    public function test_duplicating_as_a_task_only_user_leaves_the_description_behind(): void
+    public function test_only_members_can_duplicate(): void
     {
-        $this->assertNull($this->project->duplicate(actingUserId: $this->taskOnly->id)->description);
-        $this->assertSame('The **secret** plan', $this->project->duplicate(actingUserId: $this->member->id)->description);
+        $this->page($this->taskOnly)->assertDontSee('Duplicate Project');
+        $this->actingAs($this->taskOnly)
+            ->post(route('projects.duplicate', $this->project))
+            ->assertForbidden();
+        $this->assertSame(0, Project::where('user_id', $this->taskOnly->id)->count());
+
+        $this->page($this->member)->assertSee('Duplicate Project');
+        $this->actingAs($this->member)
+            ->post(route('projects.duplicate', $this->project))
+            ->assertRedirect();
+        $copy = Project::where('user_id', $this->member->id)->sole();
+        $this->assertSame('The **secret** plan', $copy->description);
     }
 
     public function test_api_hides_the_description_from_task_only_users(): void
