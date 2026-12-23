@@ -9,6 +9,13 @@ import { artisan } from './helpers/db.js';
  * they created or are assigned to, ensuring proper data privacy.
  */
 
+/** Save the details panel, then close it, which reloads the page. */
+async function saveAndCloseDetails(page) {
+  await page.click('#project-details-save');
+  await expect(page.locator('#project-details-panel [role="status"]')).toBeVisible();
+  await Promise.all([page.waitForEvent('load'), page.keyboard.press('Escape')]);
+}
+
 test.describe('Project Authorization & Privacy', () => {
   // The project field on the task create form is an Alpine combo-box backed by
   // a hidden input, not a <select>.  Use this helper instead of selectOption().
@@ -147,18 +154,14 @@ test.describe('Project Authorization & Privacy', () => {
     await page.locator('button:has-text("Details")').click();
     await page.waitForSelector(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]`, { state: 'visible' });
     await page.check(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]`);
-    // Saving closes the modal itself and reloads the page so the rest of the UI
-    // (header, badges) picks up the change.
-    await page.click('#project-details-save');
-    await page.waitForLoadState('networkidle');
+    await saveAndCloseDetails(page);
 
     // Remove assignee
     await page.getByTitle('More options').click();
     await page.locator('button:has-text("Details")').click();
     await page.waitForSelector(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]:checked`, { state: 'attached' });
     await page.uncheck(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]`);
-    await page.click('#project-details-save');
-    await page.waitForLoadState('networkidle');
+    await saveAndCloseDetails(page);
   });
 
   test('assignee can view assigned project', async ({ page }) => {
@@ -269,8 +272,7 @@ test.describe('Project Authorization & Privacy', () => {
     await page.locator('button:has-text("Details")').click();
     await page.waitForSelector(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]`, { state: 'visible' });
     await page.check(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]`);
-    await page.click('#project-details-save');
-    await page.waitForLoadState('networkidle');
+    await saveAndCloseDetails(page);
 
     // Create a task assigned only to User 1 (auto-assigned as creator)
     await page.goto('/tasks/create');
@@ -358,8 +360,7 @@ test.describe('Project Authorization & Privacy', () => {
     await page.locator('button:has-text("Details")').click();
     await page.waitForSelector(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]`, { state: 'visible' });
     await page.uncheck(`label:has-text("${testUsers.user2.name}") input[type="checkbox"]`);
-    await page.click('#project-details-save');
-    await page.waitForLoadState('networkidle');
+    await saveAndCloseDetails(page);
     await logout(page);
 
     // User 2 should no longer see the project

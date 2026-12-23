@@ -10,7 +10,7 @@ Projects can now have files of their own, added from the project details panel. 
 
 ## Project Details Panel
 
-"Details" in a project's three-dot menu now opens a wide side panel instead of a small popup. Press Escape to get back to the task list; if you have unsaved changes, it asks first.
+"Details" in a project's three-dot menu now opens a wide side panel instead of a small popup. Saving leaves it open; press Escape or Close to get back to the task list; if you have unsaved changes, it asks first.
 
 - The description is rendered as Markdown, with a much larger editor.
 - Project members (not only the owner) can now open the panel and edit the description. Name, status, end date, people and background image are still the owner's to change. Someone who only has a task in the project can't see the panel.

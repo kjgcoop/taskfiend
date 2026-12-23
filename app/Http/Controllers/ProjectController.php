@@ -321,10 +321,11 @@ class ProjectController extends Controller
         $linkedTasks = $canViewDetails ? $this->linkedTasks($project) : collect();
         $taskOnlyPeople = $canViewDetails ? $this->taskOnlyPeople($project) : collect();
         $backgroundUrl = $this->backgroundUrl($project);
+        $peopleRows = $this->peopleRows($taskOnlyPeople);
         $attachments = $canViewDetails ? $project->attachmentList() : [];
 
         return view('projects.show', compact(
-            'canViewDetails', 'linkedTasks', 'taskOnlyPeople', 'backgroundUrl', 'attachments',
+            'canViewDetails', 'linkedTasks', 'taskOnlyPeople', 'backgroundUrl', 'attachments', 'peopleRows',
             'project', 'tasks', 'breakdown',
             'completedTasks', 'completedTasksHasMore', 'completedTasksTotal',
             'archivedTasks', 'archivedTasksHasMore', 'archivedTasksTotal',
@@ -392,6 +393,16 @@ class ProjectController extends Controller
             })
             ->sort(fn ($a, $b) => strnatcasecmp($a->name, $b->name))
             ->values();
+    }
+
+    /** taskOnlyPeople() as the details panel lists them. */
+    private function peopleRows(\Illuminate\Support\Collection $people): array
+    {
+        return $people->map(fn (User $person) => [
+            'id'    => $person->id,
+            'name'  => $person->name,
+            'tasks' => $person->open_tasks_count . ' open ' . \Illuminate\Support\Str::plural('task', $person->open_tasks_count),
+        ])->all();
     }
 
     public function completedTasks(Request $request, Project $project)
@@ -531,6 +542,14 @@ class ProjectController extends Controller
                 }
                 $project->assignees()->sync($assigneeIds);
                 $this->logChange($project, 'updated assignees');
+
+                // The panel stays open, so it needs the list that depends on this.
+                $project->load('assignees');
+
+                return response()->json([
+                    'success' => true,
+                    'people'  => $this->peopleRows($this->taskOnlyPeople($project)),
+                ]);
             } else {
                 $value = $request->input('value');
 
@@ -588,6 +607,10 @@ class ProjectController extends Controller
                     ? 'updated the description'
                     : "changed {$field} from {$old} to {$value}";
                 $this->logChange($project, $summary, $field, $old, $value);
+
+                if ($field === 'description') {
+                    return response()->json(['success' => true, 'html' => render_body($project->description)]);
+                }
             }
 
             return response()->json(['success' => true]);

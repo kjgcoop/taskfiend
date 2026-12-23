@@ -50,7 +50,7 @@ Link to other tasks, projects, tags, or locations from any description or commen
 ### Project Page
 - **Everyone on the project sees every task in it** - the owner and anyone assigned to the project at the project level can open, search for, tag-browse and bulk-edit any task in the project, whether or not it's assigned to them. Being assigned to a single task shows only that task. Exporting a project (Markdown or template) also requires project membership.
 - **Export MD** only includes what's showing: folded Done and Archived sections and collapsed subtasks are left out, just as on the Day page.
-- **Project Details panel** - **Details** in the three-dot menu opens a side panel; Escape returns you to the task list, asking first if you have unsaved changes. It holds the Markdown description, attachments, the tasks that link to the project, and the people on it, including those who only have tasks there.
+- **Project Details panel** - **Details** in the three-dot menu opens a side panel. Save keeps it open; Escape or **Close** returns you to the task list, asking first if you have unsaved changes. It holds the Markdown description, attachments, the tasks that link to the project, and the people on it, including those who only have tasks there.
     - The owner and project-level assignees can read it, edit the description, and add or delete attachments. Only the owner can change the name, status, end date, people and background image. Being assigned a single task doesn't give access.
     - A done or archived project's description and attachments are view and download only.
     - Attachments are copied along with the project: duplicates, templates, scheduled projects and template zips all get them.

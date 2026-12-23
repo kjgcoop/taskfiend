@@ -69,7 +69,7 @@
                                 <button type="button" id="project-description-edit"
                                         x-show="!editingDescription" @click="editDescription()"
                                         class="text-sm text-blue-400 hover:text-blue-300">
-                                    {{ $project->description ? 'Edit' : 'Add Description' }}
+                                    <span x-text="original.description ? 'Edit' : 'Add Description'">{{ $project->description ? 'Edit' : 'Add Description' }}</span>
                                 </button>
                                 <button type="button" x-show="editingDescription" x-cloak @click="cancelDescription()"
                                         class="text-sm text-gray-400 hover:text-gray-200">
@@ -78,7 +78,7 @@
                             @endif
                         </div>
 
-                        <div x-show="!editingDescription" class="markdown-body text-gray-300 bg-gray-800 border border-gray-700 rounded-md p-4 break-words">
+                        <div x-show="!editingDescription" x-ref="descriptionView" class="markdown-body text-gray-300 bg-gray-800 border border-gray-700 rounded-md p-4 break-words">
                             @if($project->description)
                                 {!! render_body($project->description) !!}
                             @else
@@ -211,17 +211,15 @@
                         @endif
                     </div>
 
-                    @if($taskOnlyPeople->isNotEmpty())
-                        <div data-task-only-people>
-                            <span class="{{ $labelClass }}">Also Assigned to Tasks</span>
-                            @foreach($taskOnlyPeople as $person)
-                                <p class="text-sm text-gray-300">
-                                    {{ $person->name }}
-                                    <span class="text-gray-500">({{ $person->open_tasks_count }} open {{ Str::plural('task', $person->open_tasks_count) }})</span>
-                                </p>
-                            @endforeach
-                        </div>
-                    @endif
+                    <div data-task-only-people x-show="people.length > 0" x-cloak>
+                        <span class="{{ $labelClass }}">Also Assigned to Tasks</span>
+                        <template x-for="person in people" :key="person.id">
+                            <p class="text-sm text-gray-300">
+                                <span x-text="person.name"></span>
+                                <span class="text-gray-500" x-text="'(' + person.tasks + ')'"></span>
+                            </p>
+                        </template>
+                    </div>
 
                     @if($isOwner && !$isInactive)
                         <div>
@@ -252,7 +250,8 @@
 
         <div class="flex-shrink-0 border-t border-gray-700 px-6 py-3">
             <div x-show="fieldError" x-cloak class="mb-3 p-3 bg-red-900/50 border border-red-700 rounded text-sm text-red-300" x-text="fieldError"></div>
-            <div class="flex justify-end gap-2">
+            <div class="flex justify-end items-center gap-2">
+                <span x-show="justSaved && !isDirty()" x-cloak role="status" class="mr-2 text-sm text-green-400">Saved</span>
                 <button type="button" @click="requestClose()"
                         class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded text-sm">
                     Close
@@ -285,7 +284,9 @@
                 theirDescription: '',
                 fieldError: null,
                 saving: false,
+                justSaved: false,
                 hasSavedChanges: false,
+                people: @js($peopleRows),
                 backgroundUrl: @js($backgroundUrl),
                 attachments: @js($attachments),
                 attachmentError: null,
@@ -296,6 +297,11 @@
                 init() {
                     this.projectId = parseInt(this.$el.dataset.projectId) || 0;
                     this.original = copy(this.fields);
+                    // Set by saveAll() when a status change had to reload the page.
+                    if (sessionStorage.getItem('reopenProjectDetails') === String(this.projectId)) {
+                        sessionStorage.removeItem('reopenProjectDetails');
+                        this.showDetails = true;
+                    }
                     // Covers leaving the page by a link, reload or closed tab.
                     window.addEventListener('beforeunload', event => {
                         if (this.isDirty()) {
@@ -334,10 +340,11 @@
                     this.editingDescription = false;
                     this.hasConflict = false;
                     this.fieldError = null;
+                    this.justSaved = false;
                     this.showDetails = false;
-                    // The rest of the page (header, badges, banners, backdrop and the
-                    // rendered description) comes from the server, so reload to show
-                    // saved changes, but only once the panel is out of the way.
+                    // The rest of the page (header, badges, banners, backdrop) comes
+                    // from the server, so reload to show saved changes, but only once
+                    // the panel is out of the way.
                     if (this.hasSavedChanges) {
                         window.location.reload();
                     }
@@ -383,13 +390,15 @@
                 },
 
                 // One Save button for the panel: one request per changed field (the
-                // endpoint takes one at a time), then close if every one worked.
+                // endpoint takes one at a time). The panel stays open afterwards.
                 async saveAll() {
                     if (this.saving) return;
                     this.fieldError = null;
                     this.hasConflict = false;
+                    this.justSaved = false;
                     this.saving = true;
                     const errors = [];
+                    let statusChanged = false;
 
                     for (const field of Object.keys(this.fields).filter(f => this.fieldChanged(f))) {
                         // Typed text is kept on failure; pickers go back to what's saved.
@@ -399,6 +408,8 @@
                             if (data.success) {
                                 this.original[field] = copy(this.fields[field]);
                                 this.hasSavedChanges = true;
+                                this.showSaved(field, data);
+                                statusChanged = statusChanged || field === 'status';
                                 continue;
                             }
                             if (data.conflict) {
@@ -417,12 +428,30 @@
                         }
                     }
 
-                    this.saving = false;
-
                     if (errors.length > 0) {
+                        this.saving = false;
                         this.fieldError = errors.join(' ');
+                    } else if (statusChanged) {
+                        // Status decides what the panel lets you edit, so it has to
+                        // be rebuilt: reload and come straight back to it.
+                        sessionStorage.setItem('reopenProjectDetails', String(this.projectId));
+                        window.location.reload();
                     } else {
-                        this.close();
+                        this.saving = false;
+                        this.justSaved = true;
+                    }
+                },
+
+                // Update the parts of the panel the server rendered for the old value.
+                showSaved(field, data) {
+                    if (field === 'description') {
+                        this.editingDescription = false;
+                        // Rendered by render_body(), which escapes any HTML typed in.
+                        this.$refs.descriptionView.innerHTML = data.html
+                            || '<p class="text-gray-500 italic">No description</p>';
+                    }
+                    if (field === 'assignee_ids') {
+                        this.people = data.people;
                     }
                 },
 
