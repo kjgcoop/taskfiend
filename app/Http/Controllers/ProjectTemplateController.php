@@ -5,13 +5,12 @@ namespace App\Http\Controllers;
 use App\Exceptions\InvalidTemplateException;
 use App\Models\ChangeLog;
 use App\Models\Project;
-use App\Models\ProjectTemplate;
 use App\Models\ScheduledProject;
 use App\Services\DateParser;
 use App\Services\ProjectTemplateArchive;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class ProjectTemplateController extends Controller
 {
@@ -92,7 +91,9 @@ class ProjectTemplateController extends Controller
     }
 
     /**
-     * Save a project as a stored template (zip on disk + DB record).
+     * Save a project as a new template project. Goes through a template zip,
+     * so it holds exactly what a downloaded template would: incomplete tasks
+     * without dates or assignees, their tags, and the attached files.
      * Only the project creator may do this.
      */
     public function store(Request $request, Project $project)
@@ -109,26 +110,40 @@ class ProjectTemplateController extends Controller
             abort(403, 'Only the project creator can save it as a template.');
         }
 
+        // Every outcome lands on the templates page: it shows the result, and
+        // the project page has nowhere to show a message.
         $zipPath = $this->archive->build($project);
-
         if ($zipPath === false) {
-            return back()->with('error', 'Failed to create template archive. Please ensure the zip utility is installed on the server.');
+            return redirect()->route('templates.index')
+                ->with('error', 'Failed to create template archive. Please ensure the zip utility is installed on the server.');
         }
 
-        // Move zip to permanent storage
-        $storedFilename = 'project-templates/' . uniqid('tpl_') . '.zip';
-        Storage::disk('private')->put($storedFilename, file_get_contents($zipPath));
-        unlink($zipPath);
+        try {
+            DB::transaction(function () use ($request, $project, $user, $zipPath) {
+                $template = $this->archive->createProject(
+                    $zipPath,
+                    $request->template_name,
+                    $user,
+                    logDescription: 'saved project #' . $project->id . ' as a template',
+                );
 
-        ProjectTemplate::create([
-            'name'        => $request->template_name,
-            'description' => $request->template_description,
-            'filename'    => $storedFilename,
-            'created_by'  => $user->id,
-            'is_public'   => $request->boolean('is_public', false),
-        ]);
+                $template->update([
+                    'project_type' => Project::TYPE_TEMPLATE,
+                    'description'  => $request->template_description ?? $project->description,
+                    'is_public'    => $request->boolean('is_public', false),
+                ]);
+                $template->assignees()->sync([$user->id]);
+            });
+        } catch (\Throwable $e) {
+            report($e);
+            return redirect()->route('templates.index')
+                ->with('error', 'Failed to save the template, so nothing was created.');
+        } finally {
+            @unlink($zipPath);
+        }
 
-        return back()->with('status', 'Template "' . $request->template_name . '" saved successfully.');
+        return redirect()->route('templates.index')
+            ->with('status', 'Template "' . $request->template_name . '" saved successfully.');
     }
 
     /**

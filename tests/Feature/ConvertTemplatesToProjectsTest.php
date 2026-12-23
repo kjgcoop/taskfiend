@@ -155,4 +155,53 @@ class ConvertTemplatesToProjectsTest extends TestCase
         Storage::disk('private')->assertExists($unconverted->filename);
         $this->assertSame(2, ProjectTemplate::count());
     }
+
+    /** A template project with a given id, and a project made and scheduled from it. */
+    private function templateProjectWithUsers(int $id): array
+    {
+        $template = new Project([
+            'name' => 'Native', 'user_id' => $this->user->id, 'project_type' => Project::TYPE_TEMPLATE,
+        ]);
+        $template->id = $id;
+        $template->save();
+
+        $this->travel(1)->minutes();
+
+        return [
+            Project::create(['name' => 'Made', 'user_id' => $this->user->id, 'template_id' => $id]),
+            ScheduledProject::create([
+                'template_id' => $id, 'user_id' => $this->user->id,
+                'project_name' => 'Later', 'start_date' => now()->addWeek(),
+            ]),
+        ];
+    }
+
+    public function test_references_to_a_template_project_with_the_same_id_are_left_alone(): void
+    {
+        [$made, $scheduled] = $this->templateProjectWithUsers(40);
+        $this->travel(1)->minutes();
+        $this->seedTemplate(40, 'Saved late');
+
+        $this->artisan('templates:convert-to-projects')->assertExitCode(0);
+
+        $this->assertSame(40, $made->fresh()->template_id);
+        $this->assertSame(40, $scheduled->fresh()->template_id);
+    }
+
+    public function test_template_saved_after_an_earlier_conversion_repoints_nothing(): void
+    {
+        $this->seedTemplate(15, 'Old');
+        $this->artisan('templates:convert-to-projects')->assertExitCode(0);
+        $converted = Project::where('project_type', Project::TYPE_TEMPLATE)->value('id');
+
+        $this->travel(1)->minutes();
+        $made = Project::create(['name' => 'Made', 'user_id' => $this->user->id, 'template_id' => $converted]);
+        $this->travel(1)->minutes();
+        $this->seedTemplate($converted, 'Saved late');
+
+        $this->artisan('templates:convert-to-projects')->assertExitCode(0);
+
+        $this->assertSame(2, Project::where('project_type', Project::TYPE_TEMPLATE)->count());
+        $this->assertSame($converted, $made->fresh()->template_id);
+    }
 }

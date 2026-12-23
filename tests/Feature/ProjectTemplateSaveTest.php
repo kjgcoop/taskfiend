@@ -4,14 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Assignment;
 use App\Models\Project;
-use App\Models\ProjectTemplate;
 use App\Models\Tag;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
-use ZipArchive;
 
 /**
  * Feature tests for POST /projects/{project}/save-as-template
@@ -75,7 +73,7 @@ class ProjectTemplateSaveTest extends TestCase
         ]);
 
         $response->assertForbidden();
-        $this->assertDatabaseCount('project_templates', 0);
+        $this->assertSame(0, $this->templates()->count());
     }
 
     // =========================================================================
@@ -87,89 +85,107 @@ class ProjectTemplateSaveTest extends TestCase
         $response = $this->saveAsTemplate(['template_name' => '']);
 
         $response->assertSessionHasErrors('template_name');
-        $this->assertDatabaseCount('project_templates', 0);
+        $this->assertSame(0, $this->templates()->count());
     }
 
     // =========================================================================
     // Successful save
     // =========================================================================
 
-    public function test_saving_creates_a_project_template_record(): void
+    private function templates()
+    {
+        return Project::where('project_type', Project::TYPE_TEMPLATE);
+    }
+
+    private function addTask(array $attributes = []): Task
+    {
+        $task = Task::create(array_merge([
+            'name' => 'Buy tile', 'creator_id' => $this->owner->id,
+            'project_id' => $this->project->id, 'status' => 'incomplete',
+        ], $attributes));
+        $task->assignWithCreator([]);
+
+        return $task;
+    }
+
+    public function test_saved_template_is_listed_on_the_templates_page(): void
     {
         $response = $this->saveAsTemplate([
             'template_name'        => 'Kitchen Template',
             'template_description' => 'Reusable kitchen remodel checklist',
         ]);
 
-        $response->assertRedirect();
+        $response->assertRedirect(route('templates.index'));
         $response->assertSessionHas('status');
 
-        $this->assertDatabaseHas('project_templates', [
-            'name'        => 'Kitchen Template',
-            'description' => 'Reusable kitchen remodel checklist',
-            'created_by'  => $this->owner->id,
-            'is_public'   => false,
-        ]);
+        $template = $this->templates()->sole();
+        $this->assertSame('Kitchen Template', $template->name);
+        $this->assertSame('Reusable kitchen remodel checklist', $template->description);
+        $this->assertFalse($template->is_public);
+        $this->assertSame([$this->owner->id], $template->assignees->pluck('id')->all());
+
+        $this->actingAs($this->owner)->get(route('templates.index'))->assertSee('Kitchen Template');
+    }
+
+    public function test_blank_description_keeps_the_projects_description(): void
+    {
+        $this->project->update(['description' => 'The full spec']);
+
+        $this->saveAsTemplate(['template_description' => '']);
+
+        $this->assertSame('The full spec', $this->templates()->sole()->description);
     }
 
     public function test_is_public_flag_is_stored(): void
     {
-        $this->saveAsTemplate(['template_name' => 'Public Template', 'is_public' => true]);
+        $this->saveAsTemplate(['is_public' => true]);
 
-        $this->assertDatabaseHas('project_templates', [
-            'name'      => 'Public Template',
-            'is_public' => true,
-        ]);
+        $this->assertTrue($this->templates()->sole()->is_public);
     }
 
-    public function test_saved_template_zip_is_stored_on_the_private_disk(): void
-    {
-        $this->saveAsTemplate(['template_name' => 'Kitchen Template']);
-
-        $template = ProjectTemplate::where('name', 'Kitchen Template')->firstOrFail();
-
-        $this->assertStringStartsWith('project-templates/', $template->filename);
-        Storage::disk('private')->assertExists($template->filename);
-    }
-
-    public function test_saved_template_zip_contains_project_tasks(): void
+    public function test_template_holds_incomplete_tasks_without_dates_and_their_tags(): void
     {
         $tag = Tag::create(['tag_name' => 'urgent', 'color' => '#ff0000']);
-        $task = Task::create([
-            'name' => 'Buy tile', 'description' => 'Get the good kind',
-            'creator_id' => $this->owner->id, 'project_id' => $this->project->id, 'status' => 'incomplete',
-        ]);
-        $task->tags()->attach($tag->id);
-        Assignment::create(['task_id' => $task->id, 'assignee_id' => $this->owner->id, 'assigned_by_id' => $this->owner->id]);
+        $this->addTask(['date' => '2030-01-01'])->tags()->attach($tag->id);
+        $this->addTask(['name' => 'Already done', 'status' => 'done']);
 
-        $this->saveAsTemplate(['template_name' => 'Kitchen Template']);
+        $this->saveAsTemplate();
 
-        $template = ProjectTemplate::where('name', 'Kitchen Template')->firstOrFail();
-        $zipPath = Storage::disk('private')->path($template->filename);
-
-        $zip = new ZipArchive();
-        $this->assertTrue($zip->open($zipPath) === true);
-        $data = json_decode($zip->getFromName('template.json'), true);
-        $readme = $zip->getFromName('README.md');
-        $zip->close();
-
-        $this->assertSame('project', $data['template_type']);
-        $this->assertCount(1, $data['tasks']);
-        $this->assertSame('Buy tile', $data['tasks'][0]['name']);
-
-        $this->assertIsString($readme);
-        $this->assertStringContainsString('# Kitchen Remodel', $readme);
-        $this->assertStringContainsString('- Buy tile', $readme);
+        $task = $this->templates()->sole()->tasks()->sole();
+        $this->assertSame('Buy tile', $task->name);
+        $this->assertNull($task->date);
+        $this->assertSame(['urgent'], $task->tags->pluck('tag_name')->all());
     }
 
-    public function test_saving_a_second_template_does_not_overwrite_the_first(): void
+    public function test_template_gets_its_own_copies_of_the_files(): void
+    {
+        Storage::disk('private')->put('project_attachments/plan.txt', 'the plan');
+        $this->project->attachments()->create([
+            'user_id' => $this->owner->id, 'file_path' => 'project_attachments/plan.txt',
+            'original_filename' => 'plan.txt',
+        ]);
+        Storage::disk('private')->put('task_attachments/tile.txt', 'blue');
+        $this->addTask()->attachments()->create([
+            'user_id' => $this->owner->id, 'file_path' => 'task_attachments/tile.txt',
+            'original_filename' => 'tile.txt',
+        ]);
+
+        $this->saveAsTemplate();
+
+        $template = $this->templates()->sole();
+        $projectFile = $template->attachments()->sole();
+        $taskFile = $template->tasks()->sole()->attachments()->sole();
+
+        $this->assertNotSame('project_attachments/plan.txt', $projectFile->file_path);
+        Storage::disk('private')->assertExists([$projectFile->file_path, $taskFile->file_path]);
+        $this->assertSame('text/plain', $taskFile->mime_type);
+    }
+
+    public function test_saving_twice_makes_two_templates(): void
     {
         $this->saveAsTemplate(['template_name' => 'Template One']);
         $this->saveAsTemplate(['template_name' => 'Template Two']);
 
-        $this->assertDatabaseCount('project_templates', 2);
-
-        $templates = ProjectTemplate::all();
-        $this->assertNotSame($templates[0]->filename, $templates[1]->filename);
+        $this->assertSame(2, $this->templates()->count());
     }
 }

@@ -162,7 +162,7 @@
                             <label class="block text-sm text-gray-300 mb-1" for="template_description">Description <span class="text-gray-500">(optional)</span></label>
                             <textarea id="template_description" name="template_description" rows="2"
                                       class="w-full bg-gray-700 border border-gray-600 text-gray-100 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500 placeholder-gray-500"
-                                      placeholder="What is this template for?"></textarea>
+                                      placeholder="Leave blank to use the project's description"></textarea>
                         </div>
                         <div class="mb-5 flex items-center gap-2">
                             <input id="is_public" type="checkbox" name="is_public" value="1"

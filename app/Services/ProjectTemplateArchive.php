@@ -130,11 +130,12 @@ class ProjectTemplateArchive
      * by $user. All-or-nothing: on any failure the DB is rolled back and any
      * files already copied to the private disk are deleted.
      *
-     * @param  int|null  $templateId  the ProjectTemplate this came from, if any
+     * @param  int|null     $templateId      the ProjectTemplate this came from, if any
+     * @param  string|null  $logDescription  replaces the default change-log wording
      * @throws InvalidTemplateException  the zip isn't a usable template (message is user-facing)
      * @throws \Throwable                anything else; already rolled back and cleaned up
      */
-    public function createProject(string $zipPath, string $projectName, User $user, ?int $templateId = null, ?string $templateName = null): Project
+    public function createProject(string $zipPath, string $projectName, User $user, ?int $templateId = null, ?string $templateName = null, ?string $logDescription = null): Project
     {
         $tempDir = $this->extract($zipPath, 'template_load_' . $user->id);
         $writtenFiles = [];
@@ -150,9 +151,9 @@ class ProjectTemplateArchive
                 'template_id' => $templateId,
             ]);
 
-            $this->log($user, 'projects', $project->id, $templateName !== null
+            $this->log($user, 'projects', $project->id, $logDescription ?? ($templateName !== null
                 ? 'created project from template "' . $templateName . '"'
-                : 'created project from a template file');
+                : 'created project from a template file'));
 
             // Background image (present in full data exports, not in template builds)
             if (!empty($data['project']['background_image'])) {
@@ -239,6 +240,7 @@ class ProjectTemplateArchive
                         'user_id'           => $user->id,
                         'original_filename' => $safeFilename,
                         'file_path'         => $newPath,
+                        'mime_type'         => mime_content_type($sourceFile) ?: null,
                         'file_size'         => filesize($sourceFile),
                     ]);
                 }

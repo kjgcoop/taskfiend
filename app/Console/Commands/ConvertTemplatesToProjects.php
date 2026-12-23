@@ -106,14 +106,42 @@ class ConvertTemplatesToProjects extends Command
                 'old_value'   => (string) $template->id,
             ]);
 
-            Project::where('template_id', $template->id)
-                ->where('id', '!=', $project->id)
-                ->update(['template_id' => $project->id]);
-            ScheduledProject::where('template_id', $template->id)
-                ->update(['template_id' => $project->id]);
+            $this->repointReferences($template, $project);
 
             return $project;
         });
+    }
+
+    /**
+     * Point whatever was made or scheduled from the old template at its new
+     * project. template_id now holds project ids, so a matching number can
+     * belong to an unrelated template project; those must be left alone.
+     */
+    private function repointReferences(ProjectTemplate $template, Project $project): void
+    {
+        // A stored template saved after conversion began (Save as Template
+        // wrongly did that for a while) never had anything made from it.
+        $firstConversion = ChangeLog::where('entity_type', 'projects')
+            ->where('verb', 'converted')
+            ->where('field', 'project_template_id')
+            ->where('entity_id', '!=', $project->id)
+            ->min('date');
+        if ($firstConversion && $template->created_at->gt($firstConversion)) {
+            return;
+        }
+
+        // Anything made after a template project with this same id existed
+        // was made from that project.
+        $namesake = Project::where('id', $template->id)
+            ->where('id', '!=', $project->id)
+            ->where('project_type', Project::TYPE_TEMPLATE)
+            ->first();
+
+        foreach ([Project::where('id', '!=', $project->id), ScheduledProject::query()] as $references) {
+            $references->where('template_id', $template->id)
+                ->when($namesake, fn ($q) => $q->where('created_at', '<', $namesake->created_at))
+                ->update(['template_id' => $project->id]);
+        }
     }
 
     private function purge(): void

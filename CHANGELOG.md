@@ -1,5 +1,9 @@
 # Changes Since the Last Release
 
+## Save as Template Fixed
+
+**Save as Template** now creates a template that shows up on the Templates page right away, and takes you there. Before, it saved in an old format that the page didn't list. If you leave the description blank, the template keeps the project's description. See Upgrade Steps to recover templates saved in the meantime.
+
 ## Project Attachments
 
 Projects can now have files of their own, added from the project details panel. They accept the same file types and sizes as task attachments, and can be added or deleted by the owner and project members. They're carried along when a project is duplicated, saved as a template or exported as a template zip, and are included in your data export.
@@ -56,4 +60,10 @@ php artisan migrate
 
 ```bash
 npm run build
+```
+
+If you used **Save as Template** and the template never appeared, this adds it to the Templates page (it's safe to run more than once):
+
+```bash
+php artisan templates:convert-to-projects
 ```
