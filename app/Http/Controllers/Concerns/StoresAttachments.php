@@ -50,6 +50,44 @@ trait StoresAttachments
         return 'File type not allowed. Accepted: images (JPG, PNG, WebP, GIF, AVIF, HEIC), PDF, Word, Excel, PowerPoint, LibreOffice formats, CSV, TXT, JSON, Markdown, XML, YAML, ZIP.';
     }
 
+    // PHP silently rejects files that exceed upload_max_filesize and sets an
+    // error code on the upload rather than passing the file to Laravel. Catch
+    // that so the user gets a readable message instead of a confusing "field is
+    // required" validation error.
+    protected function attachmentSizeError(): ?string
+    {
+        foreach ((array) ($_FILES['attachments']['error'] ?? []) as $error) {
+            if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE])) {
+                return 'One or more files are too large. The maximum file size is ' . ini_get('upload_max_filesize') . '.';
+            }
+        }
+
+        return null;
+    }
+
+    protected function attachmentRules(): array
+    {
+        $maxFileSizeKb = (int) config('taskfiend.max_file_size') * 1024;
+
+        return [
+            'attachments' => ['required', 'array'],
+            'attachments.*' => [
+                'file',
+                "max:{$maxFileSizeKb}",
+                'mimetypes:' . self::allowedMimetypes(),
+            ],
+        ];
+    }
+
+    protected function attachmentMessages(): array
+    {
+        return [
+            'attachments.required' => 'Please select at least one file.',
+            'attachments.*.max' => 'File size must not exceed ' . config('taskfiend.max_file_size') . '.',
+            'attachments.*.mimetypes' => self::allowedMimetypesMessage(),
+        ];
+    }
+
     // If $file is a scalable image type whose largest dimension exceeds
     // SCALE_LARGEST_TO, decodes it, resizes it down, and re-encodes it,
     // returning [rawBytes, extension]. Returns null if the file isn't a

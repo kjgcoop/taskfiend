@@ -102,6 +102,36 @@
                         @endif
                     </div>
 
+                    <div data-project-attachments>
+                        <span class="{{ $labelClass }}">Attachments</span>
+                        <p x-show="attachments.length === 0" class="text-sm text-gray-500 italic">No attachments.</p>
+                        <ul class="space-y-2">
+                            <template x-for="attachment in attachments" :key="attachment.id">
+                                <li class="flex items-center justify-between gap-3 bg-gray-800 border border-gray-700 rounded-md px-3 py-2">
+                                    <div class="min-w-0">
+                                        <a :href="attachment.url" x-text="attachment.name" target="_blank" rel="noopener"
+                                           class="block text-sm text-blue-400 hover:text-blue-300 break-all"></a>
+                                        <span class="text-xs text-gray-500" x-text="attachment.details"></span>
+                                    </div>
+                                    @if($canEditContent)
+                                        <button type="button" @click="deleteAttachment(attachment)"
+                                                class="flex-shrink-0 text-sm text-red-400 hover:text-red-300">Delete</button>
+                                    @endif
+                                </li>
+                            </template>
+                        </ul>
+                        @if($canEditContent)
+                            <div class="mt-2">
+                                <input id="project-details-attachments" type="file" multiple
+                                       @change="uploadAttachments($event)" :disabled="uploading"
+                                       class="block w-full text-sm text-gray-400 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-gray-700 file:text-gray-100 hover:file:bg-gray-600">
+                                <p x-show="uploading" x-cloak class="mt-1 text-xs text-gray-400">Uploading...</p>
+                                <p class="mt-1 text-xs text-gray-500">Files upload as soon as you choose them. Max {{ config('taskfiend.max_file_size') }} each.</p>
+                                <p x-show="attachmentError" x-cloak x-text="attachmentError" class="mt-1 text-sm text-red-400"></p>
+                            </div>
+                        @endif
+                    </div>
+
                     <div>
                         <span class="{{ $labelClass }}">Linked Tasks</span>
                         @if($linkedTasks->isEmpty())
@@ -257,6 +287,9 @@
                 saving: false,
                 hasSavedChanges: false,
                 backgroundUrl: @js($backgroundUrl),
+                attachments: @js($attachments),
+                attachmentError: null,
+                uploading: false,
                 fields: @js((object) $detailFields),
                 original: {},
 
@@ -391,6 +424,38 @@
                     } else {
                         this.close();
                     }
+                },
+
+                async changeAttachments(url, formData) {
+                    this.attachmentError = null;
+                    try {
+                        const data = await this.send(url, formData);
+                        if (data.success) {
+                            this.attachments = data.attachments;
+                        } else {
+                            this.attachmentError = data.message || 'Could not change the attachments.';
+                        }
+                    } catch (error) {
+                        console.error('Attachment error:', error);
+                        this.attachmentError = 'Could not change the attachments. The files may be too large.';
+                    }
+                },
+
+                async uploadAttachments(event) {
+                    if (event.target.files.length === 0) return;
+                    const formData = new FormData();
+                    Array.from(event.target.files).forEach(file => formData.append('attachments[]', file));
+                    this.uploading = true;
+                    await this.changeAttachments(`/projects/${this.projectId}/attachments`, formData);
+                    this.uploading = false;
+                    event.target.value = '';
+                },
+
+                deleteAttachment(attachment) {
+                    if (!window.confirm(`Delete "${attachment.name}"? This can't be undone.`)) return;
+                    const formData = new FormData();
+                    formData.append('_method', 'DELETE');
+                    return this.changeAttachments(`/projects/${this.projectId}/attachments/${attachment.id}`, formData);
                 },
 
                 async changeBackground(formData) {

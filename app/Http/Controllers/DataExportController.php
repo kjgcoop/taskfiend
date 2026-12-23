@@ -40,6 +40,7 @@ class DataExportController extends Controller
             'assignments' => [],
             'comments' => [],
             'task_attachments' => [],
+            'project_attachments' => [],
             'change_logs' => [],
         ];
 
@@ -185,6 +186,22 @@ class DataExportController extends Controller
             ];
         }
 
+        // Project attachments, for the projects whose details the user may read
+        $projectAttachmentPaths = [];
+        foreach ($projects->filter(fn ($p) => $p->detailsViewableBy($user->id)) as $project) {
+            foreach ($project->attachments as $attachment) {
+                $data['project_attachments'][] = [
+                    'id' => $attachment->id,
+                    'project_id' => $project->id,
+                    'filename' => $attachment->original_filename,
+                    'path' => $attachment->file_path,
+                    'created_at' => $attachment->created_at->toIso8601String(),
+                    'updated_at' => $attachment->updated_at->toIso8601String(),
+                ];
+                $projectAttachmentPaths[] = $attachment->file_path;
+            }
+        }
+
         // Create temporary directory for export
         $tempDir = storage_path('app/temp/export_' . $user->id . '_' . time());
         if (!file_exists($tempDir)) {
@@ -202,7 +219,7 @@ class DataExportController extends Controller
         }
 
         // Copy all attachment files
-        $allAttachmentPaths = array_merge($taskAttachmentPaths, $commentAttachmentPaths);
+        $allAttachmentPaths = array_merge($taskAttachmentPaths, $commentAttachmentPaths, $projectAttachmentPaths);
         foreach ($allAttachmentPaths as $path) {
             if (Storage::disk('private')->exists($path)) {
                 $filename = basename($path);

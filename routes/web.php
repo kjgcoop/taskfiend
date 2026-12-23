@@ -5,6 +5,7 @@ use App\Http\Controllers\CommentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProjectAttachmentController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\TagController;
@@ -61,6 +62,10 @@ Route::middleware('auth')->group(function () {
     Route::delete('/projects/{project}/reminders/{reminder}', [ProjectController::class, 'destroyReminder'])->name('projects.reminders.destroy');
     Route::post('/projects/{project}/status-logs', [ProjectController::class, 'storeStatusLog'])->name('projects.statusLogs.store');
     Route::delete('/projects/{project}/status-logs/{statusLog}', [ProjectController::class, 'destroyStatusLog'])->name('projects.statusLogs.destroy');
+    Route::post('/projects/{project}/attachments', [ProjectAttachmentController::class, 'store'])->name('projects.attachments.store');
+    Route::get('/projects/{project}/attachments/{attachment}', [ProjectAttachmentController::class, 'view'])->name('projects.attachments.view');
+    Route::get('/projects/{project}/attachments/{attachment}/download', [ProjectAttachmentController::class, 'download'])->name('projects.attachments.download');
+    Route::delete('/projects/{project}/attachments/{attachment}', [ProjectAttachmentController::class, 'destroy'])->name('projects.attachments.destroy');
     Route::get('/projects/{project}/background', [ProjectController::class, 'showBackground'])->name('projects.background');
     Route::post('/projects/{project}/background', [ProjectController::class, 'uploadBackground'])->name('projects.background.upload');
     Route::delete('/projects/{project}/background', [ProjectController::class, 'removeBackground'])->name('projects.background.remove');

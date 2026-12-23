@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
  * The one place that reads and writes project template zips.
  *
  * Zip layout: template.json (the manifest), README.md (for people; never
- * read back), attachments/ (task attachment files). Used by both the stored
+ * read back), attachments/ (project and task attachment files). Used by both the stored
  * ProjectTemplate flow (ProjectTemplateController, scheduled projects) and
  * the file-only download/upload flow (DataExportController).
  */
@@ -40,6 +40,7 @@ class ProjectTemplateArchive
             'tasks'            => [],
             'tags'             => [],
             'task_attachments' => [],
+            'project_attachments' => [],
         ];
 
         $tasks = Task::where('project_id', $project->id)
@@ -86,6 +87,16 @@ class ProjectTemplateArchive
             }
         }
         $data['tags'] = array_values($tags);
+
+        foreach ($project->attachments()->orderBy('id')->get() as $attachment) {
+            $stored = $this->copyIntoDir($attachment->file_path, $attachmentsDir);
+            if ($stored !== null) {
+                $data['project_attachments'][] = [
+                    'filename' => $attachment->original_filename,
+                    'path'     => $stored,
+                ];
+            }
+        }
 
         file_put_contents($tempDir . '/template.json', json_encode($data, JSON_PRETTY_PRINT));
         file_put_contents($tempDir . '/README.md', TemplateReadme::build($data));
@@ -153,6 +164,25 @@ class ProjectTemplateArchive
                     $writtenFiles[] = $newBgPath;
                     $project->update(['background_image' => $newBgPath]);
                 }
+            }
+
+            foreach ($data['project_attachments'] ?? [] as $attachmentData) {
+                // basename() on both JSON-supplied names guards against path traversal
+                $sourceFile = $tempDir . '/attachments/' . basename($attachmentData['path']);
+                if (!is_file($sourceFile)) {
+                    continue;
+                }
+                $safeFilename = basename($attachmentData['filename']);
+                $newPath = 'project_attachments/' . uniqid() . '_' . $safeFilename;
+                Storage::disk('private')->put($newPath, file_get_contents($sourceFile));
+                $writtenFiles[] = $newPath;
+                $project->attachments()->create([
+                    'user_id'           => $user->id,
+                    'original_filename' => $safeFilename,
+                    'file_path'         => $newPath,
+                    'mime_type'         => mime_content_type($sourceFile) ?: null,
+                    'file_size'         => filesize($sourceFile),
+                ]);
             }
 
             $tagIdMap = $this->resolveTags($data['tags'] ?? []);

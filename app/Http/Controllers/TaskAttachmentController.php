@@ -26,41 +26,16 @@ class TaskAttachmentController extends Controller
             abort(403, 'Tasks in inactive projects cannot be modified.');
         }
 
-        // PHP silently rejects files that exceed upload_max_filesize and sets an
-        // error code on the upload rather than passing the file to Laravel.
-        // Catch that here so the user gets a readable message instead of
-        // a confusing "field is required" validation error.
-        if (isset($_FILES['attachments'])) {
-            $fileErrors = (array) $_FILES['attachments']['error'];
-            foreach ($fileErrors as $err) {
-                if (in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE])) {
-                    $message = 'One or more files are too large. The maximum file size is ' . ini_get('upload_max_filesize') . '.';
-
-                    if ($request->expectsJson()) {
-                        return response()->json(['message' => $message, 'errors' => ['attachments' => [$message]]], 422);
-                    }
-
-                    return redirect()->back()
-                        ->withErrors(['attachments' => $message]);
-                }
+        if ($message = $this->attachmentSizeError()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message, 'errors' => ['attachments' => [$message]]], 422);
             }
+
+            return redirect()->back()
+                ->withErrors(['attachments' => $message]);
         }
 
-        $maxFileSizeLabel = config('taskfiend.max_file_size');
-        $maxFileSizeKb = (int) $maxFileSizeLabel * 1024;
-
-        $request->validate([
-            'attachments' => ['required', 'array'],
-            'attachments.*' => [
-                'file',
-                "max:{$maxFileSizeKb}",
-                'mimetypes:' . self::allowedMimetypes(),
-            ],
-        ], [
-            'attachments.required' => 'Please select at least one file.',
-            'attachments.*.max' => "File size must not exceed {$maxFileSizeLabel}.",
-            'attachments.*.mimetypes' => self::allowedMimetypesMessage(),
-        ]);
+        $request->validate($this->attachmentRules(), $this->attachmentMessages());
 
         $count = 0;
         foreach ($request->file('attachments') as $file) {

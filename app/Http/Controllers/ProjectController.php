@@ -321,9 +321,10 @@ class ProjectController extends Controller
         $linkedTasks = $canViewDetails ? $this->linkedTasks($project) : collect();
         $taskOnlyPeople = $canViewDetails ? $this->taskOnlyPeople($project) : collect();
         $backgroundUrl = $this->backgroundUrl($project);
+        $attachments = $canViewDetails ? $project->attachmentList() : [];
 
         return view('projects.show', compact(
-            'canViewDetails', 'linkedTasks', 'taskOnlyPeople', 'backgroundUrl',
+            'canViewDetails', 'linkedTasks', 'taskOnlyPeople', 'backgroundUrl', 'attachments',
             'project', 'tasks', 'breakdown',
             'completedTasks', 'completedTasksHasMore', 'completedTasksTotal',
             'archivedTasks', 'archivedTasksHasMore', 'archivedTasksTotal',

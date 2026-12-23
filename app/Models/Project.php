@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Project extends Model
@@ -104,6 +105,19 @@ class Project extends Model
         return $this->hasMany(Task::class);
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(ProjectAttachment::class);
+    }
+
+    /** The attachments as the details panel lists them, oldest first. */
+    public function attachmentList(): array
+    {
+        return $this->attachments()->with('user')->orderBy('id')->get()
+            ->map(fn (ProjectAttachment $attachment) => $attachment->toPanelArray())
+            ->all();
+    }
+
     public function changeLogs(): HasMany
     {
         return $this->hasMany(ChangeLog::class, 'entity_id')
@@ -181,7 +195,7 @@ class Project extends Model
         $fromTemplate = $this->isTemplate();
 
         // Someone who only has a task here may duplicate the project, but not
-        // read its description, so the copy doesn't carry it over.
+        // read its description or attachments, so the copy doesn't carry them.
         $copyDetails = $fromTemplate || $this->isMember($actorId);
 
         $new = self::create([
@@ -199,6 +213,22 @@ class Project extends Model
         $new->assignees()->sync(
             $fromTemplate ? [$actorId] : ($this->assignees->pluck('id')->toArray() ?: [$actorId])
         );
+
+        // Each copy gets its own file, so removing one never breaks another.
+        foreach ($copyDetails ? $this->attachments : [] as $attachment) {
+            $extension = pathinfo($attachment->file_path, PATHINFO_EXTENSION);
+            $newPath = 'project_attachments/' . Str::random(40) . ($extension ? '.' . $extension : '');
+            if (!Storage::disk('private')->copy($attachment->file_path, $newPath)) {
+                continue;
+            }
+            $new->attachments()->create([
+                'user_id'           => $actorId,
+                'file_path'         => $newPath,
+                'original_filename' => $attachment->original_filename,
+                'mime_type'         => $attachment->mime_type,
+                'file_size'         => $attachment->file_size,
+            ]);
+        }
 
         // Templates are date-less: copies never carry dates, at any depth.
         $dateless = $fromTemplate ? ['date' => null, 'time' => null] : [];

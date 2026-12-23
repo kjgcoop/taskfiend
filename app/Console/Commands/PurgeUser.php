@@ -6,6 +6,7 @@ use App\Models\ChangeLog;
 use App\Models\Comment;
 use App\Models\CommentAttachment;
 use App\Models\Project;
+use App\Models\ProjectAttachment;
 use App\Models\Task;
 use App\Models\TaskAttachment;
 use App\Models\User;
@@ -33,7 +34,9 @@ class PurgeUser extends Command
         // Gather counts for preview and summary
         $taskIds = Task::where('creator_id', $user->id)->pluck('id');
         $taskCount = $taskIds->count();
-        $projectCount = Project::where('user_id', $user->id)->count();
+        $projectIds = Project::where('user_id', $user->id)->pluck('id');
+        $projectCount = $projectIds->count();
+        $projectAttachmentCount = ProjectAttachment::whereIn('project_id', $projectIds)->count();
         $changeLogCount = ChangeLog::where('user_id', $user->id)->count();
 
         // Count related records that will cascade-delete with tasks
@@ -51,6 +54,7 @@ class PurgeUser extends Command
         $this->line("  Task attachments: {$attachmentCount}");
         $this->line("  Comments:         {$commentCount}");
         $this->line("  Projects:         {$projectCount}");
+        $this->line("  Project files:    {$projectAttachmentCount}");
         $this->line("  Change logs:      {$changeLogCount}");
         $this->line('');
         $this->line('  Preserved: user account, API keys, tags');
@@ -60,9 +64,12 @@ class PurgeUser extends Command
             return 1;
         }
 
-        DB::transaction(function () use ($user, $taskIds, $taskCount, $projectCount, $changeLogCount, $attachmentCount, $commentCount) {
+        DB::transaction(function () use ($user, $projectIds, $taskIds, $taskCount, $projectCount, $changeLogCount, $attachmentCount, $commentCount) {
             // 1. Clean up stored files before deleting database records
             $this->deleteStoredFiles($taskIds);
+            Storage::disk('private')->delete(
+                ProjectAttachment::whereIn('project_id', $projectIds)->pluck('file_path')->all()
+            );
 
             // 2. Delete tasks (cascades: assignments, comments, task_attachments, tag_task)
             if ($taskCount > 0) {

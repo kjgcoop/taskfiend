@@ -24,7 +24,7 @@ class TemplateReadme
 
         $subtaskCount = count(array_filter($tasks, fn ($t) => ($t['parent_index'] ?? null) !== null));
         $topCount     = count($tasks) - $subtaskCount;
-        $attachments  = count($data['task_attachments'] ?? []);
+        $attachments  = count($data['task_attachments'] ?? []) + count($data['project_attachments'] ?? []);
         $tagNames     = array_column($data['tags'] ?? [], 'name');
 
         $lines   = [];

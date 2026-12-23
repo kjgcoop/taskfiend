@@ -1,5 +1,9 @@
 # Changes Since the Last Release
 
+## Project Attachments
+
+Projects can now have files of their own, added from the project details panel. They accept the same file types and sizes as task attachments, and can be added or deleted by the owner and project members. They're carried along when a project is duplicated, saved as a template or exported as a template zip, and are included in your data export.
+
 ## Project Details Panel
 
 "Details" in a project's three-dot menu now opens a wide side panel instead of a small popup. Press Escape to get back to the task list; if you have unsaved changes, it asks first.
@@ -41,3 +45,15 @@ The Inactive Projects section on the Projects page now shows the first 100 done 
 ## Side Panel Keeps Unmatched @Tokens in Task Names
 
 Editing a task's name in the side panel no longer deletes text like `@notatag` or `#nothing` that doesn't match a real tag or project. Only tokens picked from the autocomplete are removed, matching quick-add.
+
+## Upgrade Steps
+
+Run the new database migration, and rebuild the front-end assets (the new panel uses styles that an older build doesn't have):
+
+```bash
+php artisan migrate
+```
+
+```bash
+npm run build
+```
