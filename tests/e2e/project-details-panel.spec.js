@@ -132,6 +132,17 @@ test.describe('Project Details Panel', () => {
     await expect(attachments(page)).toHaveCount(0);
   });
 
+  test('several files can be uploaded in one go', async ({ page }) => {
+    await createProject(page, 'Panel Many Files');
+    await openDetails(page);
+
+    await page.setInputFiles('#project-details-attachments', ['one.txt', 'two.txt', 'three.txt'].map(name => (
+      { name, mimeType: 'text/plain', buffer: Buffer.from(name) }
+    )));
+
+    await expect(attachments(page).locator('a')).toHaveText(['one.txt', 'two.txt', 'three.txt']);
+  });
+
   test('saving over someone else\'s description warns instead of overwriting', async ({ page, browser }) => {
     await createProject(page, 'Panel Conflict');
     await openDetails(page);
